@@ -7,6 +7,7 @@ import { diffTorrentFiles } from "./torrent-files.js";
 import { trackerRegistry } from "./trackers/index.js";
 import type { TrackerContext, TrackerPlugin } from "./trackers/core/contracts.js";
 import { TrackerError } from "./trackers/core/errors.js";
+import { closeIdleBrowsers } from "./trackers/core/transport/browser.js";
 import type { TelegramService } from "./telegram.js";
 import { readTrackerCredentials, type SecretVault } from "./secrets.js";
 import { effectiveBaseUrl } from "./mirrors.js";
@@ -313,7 +314,10 @@ export class Scheduler {
     for (const row of ruleRows) laneFor(row.tracker_key).ruleRows.push(row);
 
     const run: RunState = { runId, status, scope, newByRule: new Map(), enrichedReleases: new Map() };
-    const results = await Promise.allSettled([...lanes.values()].map((lane) => this.pollTrackerLane(lane, run)));
+    // A tracker's Chrome closes as soon as its lane is done, so its memory is free for the other lanes.
+    const results = await Promise.allSettled([...lanes.values()].map((lane) => (
+      this.pollTrackerLane(lane, run).finally(() => closeIdleBrowsers(lane.trackerKey))
+    )));
     // An unexpected failure in one lane must not keep the other trackers from finishing.
     results.forEach((result, index) => {
       if (result.status === "fulfilled") return;

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { BrowserContext, Locator, Page, Response } from "patchright";
-import { IntegratedBrowserClient, topLevelNavigationAllowed } from "./core/transport/browser.js";
+import { BrowserSlots, closeIdleBrowsers, IntegratedBrowserClient, topLevelNavigationAllowed } from "./core/transport/browser.js";
 
 const temporaryDirectories: string[] = [];
 
@@ -322,6 +322,126 @@ describe("integrated browser navigation guard", () => {
     const loopback = fixture.pauseRequest("http://127.0.0.1:6379/admin", "Document");
     await vi.waitFor(() => expect(fixture.cdpSend).toHaveBeenCalledWith("Fetch.failRequest", { requestId: loopback, errorReason: "Aborted" }));
     await client.close();
+  });
+});
+
+describe("integrated browser slots", () => {
+  const topic = "<html><h1 class='maintitle'>Topic</h1></html>";
+
+  async function slotClient(sessionId: string, slots: BrowserSlots, events: string[], options: { idleTimeoutMs?: number; launch?: () => Promise<BrowserContext> } = {}) {
+    const fixture = fakeBrowser([[topic]]);
+    fixture.close.mockImplementation(async () => { events.push(`close ${sessionId}`); });
+    const client = new IntegratedBrowserClient(sessionId, {
+      launchContext: options.launch || (async () => {
+        events.push(`launch ${sessionId}`);
+        return fixture.context;
+      }),
+      profileRoot: await tempDirectory(),
+      timeoutMs: 50,
+      idleTimeoutMs: options.idleTimeoutMs ?? 60_000,
+      handoverDelayMs: 20,
+      slots,
+      allowedHosts: ["rutracker.org"],
+    });
+    return { client, fixture };
+  }
+
+  it("runs one Chrome at a time and hands an idle Chrome over to a waiting session", async () => {
+    const slots = new BrowserSlots(1);
+    const events: string[] = [];
+    const first = await slotClient("slot-first", slots, events);
+    const second = await slotClient("slot-second", slots, events);
+    try {
+      await first.client.get("https://rutracker.org/forum/viewtopic.php?t=1");
+      const started = Date.now();
+      await second.client.get("https://rutracker.org/forum/viewtopic.php?t=2");
+
+      // The first session is idle for a minute by its own timer, but closes within the handover delay.
+      expect(Date.now() - started).toBeLessThan(5_000);
+      expect(events).toEqual(["launch slot-first", "close slot-first", "launch slot-second"]);
+    } finally {
+      await Promise.all([first.client.close(), second.client.close()]);
+    }
+  });
+
+  it("lets a session wait until the running Chrome finishes its queued requests", async () => {
+    const slots = new BrowserSlots(1);
+    const events: string[] = [];
+    const first = await slotClient("busy-first", slots, events);
+    const second = await slotClient("busy-second", slots, events);
+    try {
+      const firstRequests = Promise.all([1, 2, 3].map((topicId) => (
+        first.client.get(`https://rutracker.org/forum/viewtopic.php?t=${topicId}`).then(() => events.push(`read ${topicId}`))
+      )));
+      await vi.waitFor(() => expect(events).toContain("launch busy-first"));
+      await second.client.get("https://rutracker.org/forum/viewtopic.php?t=4");
+      await firstRequests;
+
+      expect(events).toEqual(["launch busy-first", "read 1", "read 2", "read 3", "close busy-first", "launch busy-second"]);
+    } finally {
+      await Promise.all([first.client.close(), second.client.close()]);
+    }
+  });
+
+  it("stops waiting for a slot when the request is aborted", async () => {
+    const slots = new BrowserSlots(1);
+    const events: string[] = [];
+    const first = await slotClient("abort-first", slots, events);
+    const second = await slotClient("abort-second", slots, events, { idleTimeoutMs: 60_000 });
+    const firstBusy = vi.spyOn(first.client, "slotWanted").mockImplementation(() => undefined);
+    try {
+      await first.client.get("https://rutracker.org/forum/viewtopic.php?t=1");
+      const controller = new AbortController();
+      const waiting = second.client.get("https://rutracker.org/forum/viewtopic.php?t=2", controller.signal);
+      controller.abort(new Error("Poll cancelled"));
+
+      await expect(waiting).rejects.toThrow("Poll cancelled");
+      expect(slots.contended).toBe(false);
+      expect(events).toEqual(["launch abort-first"]);
+    } finally {
+      firstBusy.mockRestore();
+      await Promise.all([first.client.close(), second.client.close()]);
+    }
+  });
+
+  it("frees the slot when Chrome fails to start", async () => {
+    const slots = new BrowserSlots(1);
+    const events: string[] = [];
+    const broken = await slotClient("broken-first", slots, events, { launch: async () => { throw new Error("no display"); } });
+    const healthy = await slotClient("healthy-second", slots, events);
+    try {
+      await expect(broken.client.get("https://rutracker.org/forum/viewtopic.php?t=1")).rejects.toThrow("could not start");
+      await healthy.client.get("https://rutracker.org/forum/viewtopic.php?t=2");
+      expect(events).toEqual(["launch healthy-second"]);
+    } finally {
+      await Promise.all([broken.client.close(), healthy.client.close()]);
+    }
+  });
+
+  it("closes a tracker's idle Chrome when its lane is done and leaves other trackers running", async () => {
+    const events: string[] = [];
+    const slots = new BrowserSlots(2);
+    const rutracker = await slotClient("lane-rutracker", slots, events);
+    const kinozalFixture = fakeBrowser([[topic]]);
+    const kinozal = new IntegratedBrowserClient("lane-kinozal", {
+      launchContext: async () => kinozalFixture.context,
+      profileRoot: await tempDirectory(),
+      timeoutMs: 50,
+      idleTimeoutMs: 60_000,
+      slots,
+      trackerKey: "kinozal",
+      allowedHosts: ["kinozal.tv"],
+    });
+    try {
+      await rutracker.client.get("https://rutracker.org/forum/viewtopic.php?t=1");
+      await kinozal.get("https://kinozal.tv/browse.php");
+      await closeIdleBrowsers("rutracker");
+
+      expect(events).toEqual(["launch lane-rutracker", "close lane-rutracker"]);
+      expect(kinozalFixture.close).not.toHaveBeenCalled();
+    } finally {
+      await Promise.all([rutracker.client.close(), kinozal.close()]);
+    }
   });
 });
 

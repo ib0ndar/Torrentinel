@@ -184,6 +184,7 @@ Podman volume archives created above can be loaded into empty replacement volume
 - If native startup reports a permission failure, confirm the `torrentinel` account can write to both `/var/lib/torrentinel/database` and `/var/lib/torrentinel/application`.
 - If saved integrations cannot be decrypted, restore the database and application-data directory from the same backup.
 - If Kinozal or RuTracker browser-backed requests fail, inspect the Torrentinel log for an integrated-browser error. Confirm the application-data directory is writable, the container has at least 512 MiB of shared memory, and `BROWSER_CHANNEL` remains `auto` unless a compatible browser was deliberately installed. Kinozal pauses browser retries for 15 minutes after a failed login or challenge attempt so one outage does not repeat the same request for every rule.
+- If browser-backed requests fail with `Target crashed` or `Page crashed`, Chrome may have run out of memory. Read the container's `memory.events` (for example `podman exec torrentinel cat /sys/fs/cgroup/memory.events`): a growing `oom_kill` count means the memory limit is too low for the configured `BROWSER_MAX_INSTANCES`. Raise `Memory=` in `torrentinel.container` (or `mem_limit` in Compose) by about 256 MiB, or lower `BROWSER_MAX_INSTANCES` to 1.
 - If the container browser cannot start, rebuild the image for the NAS architecture instead of copying an image built for another CPU architecture.
 - If Podman does not generate `torrentinel.service`, reload the user manager and inspect the unit status and journal:
 

@@ -78,6 +78,7 @@ export const config = {
   requestTimeoutMs: integer("TRACKER_REQUEST_TIMEOUT_MS", 30_000),
   browserTimeoutMs: integer("BROWSER_TIMEOUT_MS", 120_000),
   browserIdleTimeoutMs: integer("BROWSER_IDLE_TIMEOUT_MS", 600_000),
+  browserMaxInstances: integer("BROWSER_MAX_INSTANCES", 1),
   browserHeadless: boolean("BROWSER_HEADLESS", true),
   browserChannel: process.env.BROWSER_CHANNEL || "auto",
   browserSandbox: browserSandbox(),

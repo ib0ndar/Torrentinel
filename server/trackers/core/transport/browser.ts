@@ -15,6 +15,8 @@ const CHALLENGE_POLL_MS = 500;
 const CHALLENGE_SETTLE_MS = 1_000;
 const NAVIGATION_RETRY_MS = 50;
 const PROFILE_SINGLETON_FILES = ["SingletonLock", "SingletonSocket", "SingletonCookie"] as const;
+/** How long an idle Chrome stays open once another session is waiting for its slot. */
+const HANDOVER_DELAY_MS = 5_000;
 
 type BrowserContextLauncher = (profileDirectory: string, proxyServer: string) => Promise<BrowserContext>;
 
@@ -28,6 +30,76 @@ export interface IntegratedBrowserOptions {
   trackerName?: string;
   /** The tracker's own domains; the page may navigate within them and the mirror each request names. */
   allowedHosts?: readonly string[];
+  /** Limits how many sessions may run Chrome at once; all sessions share one limit by default. */
+  slots?: BrowserSlots;
+  /** How long an idle Chrome stays open once another session waits for its slot. */
+  handoverDelayMs?: number;
+}
+
+interface BrowserSlotHolder {
+  /** Called when another session is waiting; an idle holder should close Chrome soon. */
+  slotWanted(): void;
+}
+
+/**
+ * Each Chrome costs a few hundred megabytes, and tracker lanes run side by side, so without a limit
+ * every tracker that needs a browser in the same poll would start its own Chrome at once. A session
+ * holds a slot from the moment it starts Chrome until Chrome is closed; other sessions wait in
+ * order, and an idle holder closes its Chrome shortly after someone starts waiting.
+ */
+export class BrowserSlots {
+  private readonly holders = new Set<BrowserSlotHolder>();
+  private readonly waiting: Array<{ holder: BrowserSlotHolder; grant: () => void }> = [];
+
+  constructor(private readonly capacity: number) {}
+
+  get contended(): boolean {
+    return this.waiting.length > 0;
+  }
+
+  async acquire(holder: BrowserSlotHolder, signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (this.holders.has(holder)) return;
+    if (this.holders.size < this.capacity && this.waiting.length === 0) {
+      this.holders.add(holder);
+      return;
+    }
+    await new Promise<void>((resolve, reject) => {
+      const onAbort = () => {
+        const index = this.waiting.indexOf(entry);
+        if (index >= 0) this.waiting.splice(index, 1);
+        reject(signal?.reason);
+      };
+      const entry = {
+        holder,
+        grant: () => {
+          signal?.removeEventListener("abort", onAbort);
+          this.holders.add(holder);
+          resolve();
+        },
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.waiting.push(entry);
+      for (const current of this.holders) current.slotWanted();
+    });
+  }
+
+  release(holder: BrowserSlotHolder): void {
+    if (!this.holders.delete(holder)) return;
+    while (this.holders.size < this.capacity && this.waiting.length > 0) this.waiting.shift()!.grant();
+  }
+}
+
+const sharedSlots = new BrowserSlots(config.browserMaxInstances);
+const liveClients = new Set<IntegratedBrowserClient>();
+
+/**
+ * Closes the idle Chrome sessions of a tracker, for example once its poll lane has finished, so
+ * the memory is returned right away instead of after the idle timeout. Sessions with a request in
+ * progress or queued keep running.
+ */
+export async function closeIdleBrowsers(trackerKey: TrackerKey): Promise<void> {
+  await Promise.all([...liveClients].map((client) => client.closeIfIdle(trackerKey)));
 }
 
 export interface BrowserPage {
@@ -83,7 +155,7 @@ export class IntegratedBrowserError extends TrackerError {
  * Chrome itself only runs while it is in use: it is closed once it has been idle
  * for a while and started again with the same profile by the next request.
  */
-export class IntegratedBrowserClient {
+export class IntegratedBrowserClient implements BrowserSlotHolder {
   private context?: BrowserContext;
   private contextCreatedAt = 0;
   private queue: Promise<void> = Promise.resolve();
@@ -117,6 +189,21 @@ export class IntegratedBrowserClient {
 
   close(): Promise<void> {
     return this.serialized(() => this.resetContext());
+  }
+
+  /** Closes Chrome when this session belongs to trackerKey and has nothing in progress or queued. */
+  async closeIfIdle(trackerKey: TrackerKey): Promise<void> {
+    if ((this.options.trackerKey || "rutracker") !== trackerKey) return;
+    if (this.pendingOperations > 0 || !this.context) return;
+    await this.serialized(() => this.resetContext()).catch(() => undefined);
+  }
+
+  slotWanted(): void {
+    if (this.pendingOperations === 0 && this.context) this.scheduleIdleClose();
+  }
+
+  private get slots(): BrowserSlots {
+    return this.options.slots || sharedSlots;
   }
 
   private async getPage(url: string, signal?: AbortSignal, expansion?: BrowserExpansion): Promise<BrowserPage> {
@@ -163,23 +250,25 @@ export class IntegratedBrowserClient {
     signal?: AbortSignal,
   ): Promise<T> {
     signal?.throwIfAborted();
-    await this.ensureContext();
+    await this.ensureContext(signal);
     try {
       return await request(this.contextOrThrow());
     } catch (error) {
       if (signal?.aborted) throw signal.reason;
       if (isBrowserClosedError(error)) {
         await this.resetContext();
-        await this.ensureContext();
+        await this.ensureContext(signal);
         return request(this.contextOrThrow());
       }
       throw error;
     }
   }
 
-  private async ensureContext(): Promise<void> {
+  private async ensureContext(signal?: AbortSignal): Promise<void> {
     if (this.context && Date.now() - this.contextCreatedAt < SESSION_TTL_MS) return;
     await this.resetContext();
+    // Waits while other sessions run Chrome; the slot is released again when this Chrome closes.
+    await this.slots.acquire(this, signal);
     const profileDirectory = resolve(
       this.options.profileRoot || config.browserProfileDir,
       createHash("sha256").update(this.sessionId).digest("hex").slice(0, 24),
@@ -196,6 +285,7 @@ export class IntegratedBrowserClient {
       });
       this.context = context;
       this.contextCreatedAt = Date.now();
+      liveClients.add(this);
     } catch (error) {
       await this.resetContext();
       throw this.browserError(`could not start: ${errorMessage(error)}`, "temporary", error);
@@ -354,14 +444,20 @@ export class IntegratedBrowserClient {
     this.proxy = undefined;
     this.activePage = undefined;
     this.contextCreatedAt = 0;
-    if (context) {
-      try {
-        await context.close();
-      } catch {
-        // Chrome may already have exited after a crash or container shutdown.
+    liveClients.delete(this);
+    try {
+      if (context) {
+        try {
+          await context.close();
+        } catch {
+          // Chrome may already have exited after a crash or container shutdown.
+        }
       }
+      await proxy?.close();
+    } finally {
+      // Chrome has exited, so its memory is free for the next session waiting for a slot.
+      this.slots.release(this);
     }
-    await proxy?.close();
   }
 
   private serialized<T>(operation: () => Promise<T>): Promise<T> {
@@ -379,11 +475,15 @@ export class IntegratedBrowserClient {
 
   /** Closing goes through the queue too, so it never interrupts a request that started meanwhile. */
   private scheduleIdleClose(): void {
+    this.cancelIdleClose();
     if (!this.context) return;
+    const delayMs = this.slots.contended
+      ? Math.min(this.options.handoverDelayMs ?? HANDOVER_DELAY_MS, this.options.idleTimeoutMs ?? config.browserIdleTimeoutMs)
+      : this.options.idleTimeoutMs ?? config.browserIdleTimeoutMs;
     this.idleTimer = setTimeout(() => {
       this.idleTimer = undefined;
       if (this.pendingOperations === 0 && this.context) void this.serialized(() => this.resetContext());
-    }, this.options.idleTimeoutMs ?? config.browserIdleTimeoutMs);
+    }, delayMs);
     this.idleTimer.unref();
   }
 
