@@ -50,7 +50,7 @@ COPY --from=build /app/node_modules ./node_modules
 
 RUN apt-get update \
   && apt-get upgrade -y \
-  && apt-get install -y --no-install-recommends curl tini xauth xvfb \
+  && apt-get install -y --no-install-recommends ca-certificates curl tini xauth xvfb \
   && curl -fsSL --retry 3 "https://dl.google.com/linux/direct/google-chrome-stable_current_${TARGETARCH}.deb" -o /tmp/google-chrome.deb \
   && apt-get install -y --no-install-recommends /tmp/google-chrome.deb \
   && rm -f /tmp/google-chrome.deb \
