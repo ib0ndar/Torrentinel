@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { existsSync } from "node:fs";
 import { lstat, mkdir, readFile, readlink, rm, stat, writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { dirname, resolve } from "node:path";
@@ -528,7 +529,10 @@ async function launchContext(profileDirectory: string, proxyServer: string): Pro
 function selectedBrowserChannel(): string | undefined {
   const configured = config.browserChannel.trim().toLocaleLowerCase("en-US");
   if (configured === "chromium") return undefined;
-  if (configured === "auto") return process.arch === "x64" ? "chrome" : undefined;
+  if (configured === "auto") {
+    return process.arch === "x64" || (process.platform === "linux" && existsSync("/opt/google/chrome/chrome"))
+      ? "chrome" : undefined;
+  }
   return config.browserChannel;
 }
 

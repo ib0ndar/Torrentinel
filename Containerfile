@@ -1,9 +1,10 @@
-FROM docker.io/library/node:22-bookworm-slim AS build
+FROM docker.io/library/node:22.23.5-trixie-slim AS build
 
 ARG VCS_REF=development
 ENV VITE_APP_REVISION=$VCS_REF
 
 RUN apt-get update \
+  && apt-get upgrade -y \
   && apt-get install -y --no-install-recommends python3 make g++ \
   && rm -rf /var/lib/apt/lists/*
 
@@ -19,8 +20,9 @@ RUN npm run check:release \
   && npm run build \
   && npm prune --omit=dev --no-audit --no-fund
 
-FROM docker.io/library/node:22-bookworm-slim AS runtime
+FROM docker.io/library/node:22.23.5-trixie-slim AS runtime
 
+ARG TARGETARCH
 ARG VERSION=dev
 ARG VCS_REF=unknown
 ARG BUILD_DATE=unknown
@@ -40,22 +42,21 @@ ENV NODE_ENV=production \
     APP_DATA_DIR=/var/lib/torrentinel \
     POLL_INTERVAL_MINUTES=60 \
     BROWSER_HEADLESS=false \
-    BROWSER_CHANNEL=auto \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    BROWSER_CHANNEL=auto
 
 WORKDIR /app
 COPY --from=build /app/package.json /app/package-lock.json ./
 COPY --from=build /app/node_modules ./node_modules
 
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends tini xauth xvfb \
+  && apt-get upgrade -y \
+  && apt-get install -y --no-install-recommends curl tini xauth xvfb \
+  && curl -fsSL --retry 3 "https://dl.google.com/linux/direct/google-chrome-stable_current_${TARGETARCH}.deb" -o /tmp/google-chrome.deb \
+  && apt-get install -y --no-install-recommends /tmp/google-chrome.deb \
+  && rm -f /tmp/google-chrome.deb \
   && rm -rf /var/lib/apt/lists/* \
-  && if [ "$(dpkg --print-architecture)" = "amd64" ]; then \
-       npx patchright install --with-deps chrome; \
-     else \
-       npx patchright install --with-deps --no-shell chromium; \
-     fi \
-  && rm -rf /var/lib/apt/lists/* \
+  && rm -rf /usr/local/lib/node_modules /opt/yarn-* \
+  && rm -f /usr/local/bin/corepack /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/yarn /usr/local/bin/yarnpkg \
   && mkdir -p /data /var/lib/torrentinel/browser-profiles \
   && chown -R node:node /data /var/lib/torrentinel
 

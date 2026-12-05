@@ -43,7 +43,7 @@ On forum-style trackers such as RuTracker and Kinozal, releases change in place:
 
 ## Quick start with Docker Compose
 
-This is the shortest complete deployment. It runs one Torrentinel image containing the application, Patchright, Chrome or Chromium, and a private virtual display. No browser sidecar or second service is required.
+This is the shortest complete deployment. It runs one Torrentinel image containing the application, Patchright, Google Chrome Stable, and a private virtual display. No browser sidecar or second service is required.
 
 The first two commands ask GitHub for the latest stable release tag automatically and store it in `RELEASE`; there is no version number to replace manually.
 
@@ -133,8 +133,8 @@ Open the configured URL and complete the [first sign-in](#first-sign-in).
 
 ### Deployment and operations
 
-- One image with the application, Patchright, Chrome or Chromium, and a private virtual display; no sidecar, database server, or cron job
-- Docker Compose, rootless Podman Quadlet, or a native systemd service on Node.js 22.20+
+- One image with the application, Patchright, Google Chrome Stable, and a private virtual display; no sidecar, database server, or cron job
+- Docker Compose, rootless Podman Quadlet, or a native systemd service on Node.js 22.23.5+
 - `linux/amd64` and `linux/arm64` images with build provenance; every image build runs the full automated test suite
 - Health endpoint with scheduler state and a container health check
 - Automatic database migrations at startup, and a documented paired backup of the database and its encryption key
@@ -166,7 +166,7 @@ Open the configured URL and complete the [first sign-in](#first-sign-in).
 
 Any Torrentinel release, including a patch release, may change configuration, tracker behavior, or database structure. Database migrations run automatically at startup, but rollback is not guaranteed; read the [changelog](CHANGELOG.md) and create a paired backup before every update.
 
-Direct installation on a Linux host is supported with Node.js 22.20 or newer and a Patchright-compatible browser. The supplied systemd unit is the maintained service definition for this deployment method. Source-built container images target Linux on `amd64` and `arm64`; Docker Desktop may run them, but macOS and Windows hosts are not part of the maintained deployment test matrix.
+Direct installation on a Linux host is supported with Node.js 22.23.5 or newer and a Patchright-compatible browser. The supplied systemd unit is the maintained service definition for this deployment method. Source-built container images target Linux on `amd64` and `arm64`; Docker Desktop may run them, but macOS and Windows hosts are not part of the maintained deployment test matrix.
 
 Torrentinel does not claim a fixed CPU or RAM minimum because tracker activity and browser use vary. The integrated browser is the heaviest component and starts when Kinozal or RuTracker needs it, or when Rutor's HTTP fast path encounters an interactive challenge. The supplied container definitions provide 512 MiB of shared memory. Small hosts should monitor memory during browser-backed tracker operations.
 
@@ -176,7 +176,7 @@ Torrentinel can be installed directly on a Linux host as a Node.js service, with
 
 | Method | Best for | Browser-backed tracker access | Host requirements |
 | --- | --- | --- | --- |
-| [Direct Linux installation](#direct-installation-on-linux) | Minimal overhead and direct service integration | Included when a compatible browser is installed | Node.js 22.20+, npm, Chrome/Chromium, a service manager |
+| [Direct Linux installation](#direct-installation-on-linux) | Minimal overhead and direct service integration | Included when a compatible browser is installed | Node.js 22.23.5+, npm, Chrome/Chromium, a service manager |
 | [Docker Compose](#docker-compose) | The shortest complete installation | Included | Docker Engine and Compose v2 |
 | [Podman Quadlet](#podman-quadlet) | Rootless, systemd-managed containers | Included | Podman with Quadlet, systemd user services, cgroup v2 |
 
@@ -184,7 +184,7 @@ All methods require Git and `curl`, plus outbound HTTPS access to the configured
 
 ### Direct installation on Linux
 
-Install a system-wide Node.js 22.20 or newer release, npm, and Git using the method recommended by your Linux distribution. Python 3, `make`, and a C/C++ compiler may also be required when npm cannot use a prebuilt native module. Confirm the runtime before continuing:
+Install a system-wide Node.js 22.23.5 or newer release, npm, and Git using the method recommended by your Linux distribution. Python 3, `make`, and a C/C++ compiler may also be required when npm cannot use a prebuilt native module. Confirm the runtime before continuing:
 
 ```sh
 node --version
@@ -341,7 +341,7 @@ Runtime settings are read from the process environment. The direct systemd insta
 | `BROWSER_TIMEOUT_MS` | Editable, default `120000` | Editable, default `120000` | Editable, default `120000` | Integrated browser navigation and challenge timeout |
 | `BROWSER_IDLE_TIMEOUT_MS` | Editable, default `600000` | Editable, default `600000` | Editable, default `600000` | Closes an integrated browser after it has been idle this long; the next check starts it again with the same profile. Set it above the poll interval to keep browsers open between polls |
 | `BROWSER_HEADLESS` | Editable, default `true` | Editable, default `false` | Editable, default `false` | Use headless mode; containers use a private virtual display by default |
-| `BROWSER_CHANNEL` | Editable, default `auto` | Editable, default `auto` | Editable, default `auto` | `auto` selects Chrome on `amd64` and bundled Chromium on `arm64` |
+| `BROWSER_CHANNEL` | Editable, default `auto` | Editable, default `auto` | Editable, default `auto` | `auto` selects Chrome on both container architectures. On native ARM Linux without Chrome, it selects Patchright's Chromium. |
 | `BROWSER_SANDBOX` | Editable, default `auto` | Editable, default `auto` | Editable, default `auto` | Chrome sandbox: `auto` uses it when available, `true` requires it, `false` disables it; see [Integrated browser sandbox](#integrated-browser-sandbox) |
 | `SESSION_DAYS` | Editable, default `30` | Editable, default `30` | Editable, default `30` | Login-session lifetime |
 | `SESSION_COOKIE_SECURE` | Editable, default `false` | Editable, default `false` | Editable, default `false` | Set to `true` when the public URL uses HTTPS |
@@ -411,7 +411,7 @@ The [operations guide](docs/operations.md) contains health-response details, ser
 
 ## Development and contributing
 
-Torrentinel requires Node.js 22.20 or newer.
+Torrentinel requires Node.js 22.23.5 or newer.
 
 ```sh
 npm ci

@@ -10,7 +10,7 @@ Do not include tracker credentials, session cookies, Telegram tokens, private fe
 
 ## Development setup
 
-Torrentinel requires Node.js 22.20 or newer.
+Torrentinel requires Node.js 22.23.5 or newer.
 
 ```sh
 npm ci

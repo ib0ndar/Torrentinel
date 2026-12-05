@@ -4,6 +4,19 @@ All notable changes to Torrentinel are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-05
+
+### Security
+
+- Updated Fastify's static-file plugin and its glob dependencies, plus the test suite's WebSocket dependency, to resolve npm advisories.
+- Updated better-sqlite3 to 13.2.0 for SQLite 3.54.1 and Patchright to 1.64.3. Both container architectures now ship Google Chrome Stable so ARM64 receives Chrome security updates as well.
+- Raised the minimum Node.js version to 22.23.5 and updated CI's Node setup action. The container now uses Debian 13 with available package updates and omits the package managers it does not use at runtime.
+
+### Upgrade notes
+
+- Back up the database and application-data directory together before updating. For a native installation, update Node.js before installing this release.
+- If you explicitly set `BROWSER_CHANNEL=chromium` on an ARM64 container, switch it to `auto` or `chrome`.
+
 ## [1.1.0] - 2026-11-18
 
 ### Added
@@ -687,6 +700,7 @@ All notable changes to Torrentinel are documented in this file.
 - Explicit Rutor missing-release detection that preserves the last valid direct-subscription snapshot.
 
 [Unreleased]: https://github.com/ib0ndar/Torrentinel/compare/v1.1.0...HEAD
+[1.2.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.1.0
 [1.0.2]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.0.2
 [1.0.1]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.0.1
