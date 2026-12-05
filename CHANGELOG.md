@@ -4,6 +4,17 @@ All notable changes to Torrentinel are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-05
+
+### Changed
+
+- Torrentinel now runs one integrated Chrome at a time. Trackers that need the browser in the same poll take turns instead of each starting its own Chrome, and a tracker's Chrome closes as soon as its part of the poll is done rather than after the idle timeout. An idle Chrome also closes within a few seconds when another tracker is waiting for it. This keeps memory use to about 400 MiB while Chrome runs; before, two or three Chrome instances could run at once. `BROWSER_MAX_INSTANCES` allows more concurrent instances.
+- The supplied Podman Quadlet and Compose file limit the container to 768 MiB of memory.
+
+### Upgrade notes
+
+- Copy the new `Memory=768m` line into your `torrentinel.container` (or `mem_limit: 768m` into your Compose file) if you keep your own copy. If you set `BROWSER_MAX_INSTANCES` above 1, raise the limit by about 256 MiB per further instance.
+
 ## [1.2.0] - 2026-12-05
 
 ### Security
@@ -699,7 +710,8 @@ All notable changes to Torrentinel are documented in this file.
 - Tracker diagnostics in the Administration interface with a fixed 168-hour retention window.
 - Explicit Rutor missing-release detection that preserves the last valid direct-subscription snapshot.
 
-[Unreleased]: https://github.com/ib0ndar/Torrentinel/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/ib0ndar/Torrentinel/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.1
 [1.2.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.1.0
 [1.0.2]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.0.2

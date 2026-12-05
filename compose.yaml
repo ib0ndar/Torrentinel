@@ -2,16 +2,18 @@ name: torrentinel
 
 services:
   torrentinel:
-    image: bah0/torrentinel:v1.2.0
+    image: bah0/torrentinel:v1.2.1
     build:
       context: .
       dockerfile: Containerfile
       args:
-        VERSION: "1.2.0"
-        VCS_REF: "v1.2.0"
+        VERSION: "1.2.1"
+        VCS_REF: "v1.2.1"
     container_name: torrentinel
     restart: unless-stopped
     shm_size: 512m
+    # Room for the service and one Chrome (BROWSER_MAX_INSTANCES=1); add about 256 MiB per further instance.
+    mem_limit: 768m
     # Docker's default seccomp profile plus user namespaces, so the integrated Chrome can use its sandbox.
     security_opt:
       - seccomp=./deploy/torrentinel-seccomp.json
@@ -27,6 +29,7 @@ services:
       TRACKER_REQUEST_TIMEOUT_MS: "${TRACKER_REQUEST_TIMEOUT_MS:-30000}"
       BROWSER_TIMEOUT_MS: "${BROWSER_TIMEOUT_MS:-120000}"
       BROWSER_IDLE_TIMEOUT_MS: "${BROWSER_IDLE_TIMEOUT_MS:-600000}"
+      BROWSER_MAX_INSTANCES: "${BROWSER_MAX_INSTANCES:-1}"
       BROWSER_HEADLESS: "${BROWSER_HEADLESS:-false}"
       BROWSER_CHANNEL: "${BROWSER_CHANNEL:-auto}"
       BROWSER_SANDBOX: "${BROWSER_SANDBOX:-auto}"

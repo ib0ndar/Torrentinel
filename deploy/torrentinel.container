@@ -4,7 +4,7 @@ Wants=network-online.target
 After=network-online.target
 
 [Container]
-Image=docker.io/bah0/torrentinel:v1.2.0
+Image=docker.io/bah0/torrentinel:v1.2.1
 ContainerName=torrentinel
 UserNS=keep-id
 # This machine only; use PublishPort=8999:8080/tcp to open it to other devices on the network.
@@ -18,6 +18,8 @@ HealthStartPeriod=20s
 HealthRetries=3
 HealthOnFailure=kill
 ShmSize=512m
+# Room for the service and one Chrome (BROWSER_MAX_INSTANCES=1); add about 256 MiB per further instance.
+Memory=768m
 EnvironmentFile=./torrentinel.env
 
 [Service]
