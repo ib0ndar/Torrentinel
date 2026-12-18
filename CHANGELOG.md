@@ -4,6 +4,18 @@ All notable changes to Torrentinel are documented in this file.
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-18
+
+### Security
+
+- Raised the minimum Node.js version to 22.24.0. Rebuilding both container images refreshes Google Chrome Stable and Debian security packages.
+- Updated semver to 7.8.6 and pinned Cheerio's selector parser css-what to 8.1.0 to address denial of service and selector injection advisories.
+- Updated Vite to 8.4.4 to fix remote code execution when the development server is exposed to the network.
+
+### Upgrade notes
+
+- Replace the running container with the new image. For direct installations, update Node.js and Chrome or Chromium before restarting Torrentinel.
+
 ## [1.2.1] - 2026-12-05
 
 ### Changed
@@ -710,7 +722,8 @@ All notable changes to Torrentinel are documented in this file.
 - Tracker diagnostics in the Administration interface with a fixed 168-hour retention window.
 - Explicit Rutor missing-release detection that preserves the last valid direct-subscription snapshot.
 
-[Unreleased]: https://github.com/ib0ndar/Torrentinel/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/ib0ndar/Torrentinel/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.2
 [1.2.1]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.1
 [1.2.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.2.0
 [1.1.0]: https://github.com/ib0ndar/Torrentinel/releases/tag/v1.1.0

@@ -134,7 +134,7 @@ Open the configured URL and complete the [first sign-in](#first-sign-in).
 ### Deployment and operations
 
 - One image with the application, Patchright, Google Chrome Stable, and a private virtual display; no sidecar, database server, or cron job
-- Docker Compose, rootless Podman Quadlet, or a native systemd service on Node.js 22.23.5+
+- Docker Compose, rootless Podman Quadlet, or a native systemd service on Node.js 22.24.0+
 - `linux/amd64` and `linux/arm64` images with build provenance; every image build runs the full automated test suite
 - Health endpoint with scheduler state and a container health check
 - Automatic database migrations at startup, and a documented paired backup of the database and its encryption key
@@ -166,7 +166,7 @@ Open the configured URL and complete the [first sign-in](#first-sign-in).
 
 Any Torrentinel release, including a patch release, may change configuration, tracker behavior, or database structure. Database migrations run automatically at startup, but rollback is not guaranteed; read the [changelog](CHANGELOG.md) and create a paired backup before every update.
 
-Direct installation on a Linux host is supported with Node.js 22.23.5 or newer and a Patchright-compatible browser. The supplied systemd unit is the maintained service definition for this deployment method. Source-built container images target Linux on `amd64` and `arm64`; Docker Desktop may run them, but macOS and Windows hosts are not part of the maintained deployment test matrix.
+Direct installation on a Linux host is supported with Node.js 22.24.0 or newer and a Patchright-compatible browser. The supplied systemd unit is the maintained service definition for this deployment method. Source-built container images target Linux on `amd64` and `arm64`; Docker Desktop may run them, but macOS and Windows hosts are not part of the maintained deployment test matrix.
 
 Torrentinel does not claim a fixed CPU or RAM minimum because tracker activity and browser use vary. The integrated browser is the heaviest component and starts when Kinozal or RuTracker needs it, or when Rutor's HTTP fast path encounters an interactive challenge. Torrentinel runs one Chrome at a time (`BROWSER_MAX_INSTANCES`): trackers that need the browser in the same poll take turns, and each tracker's Chrome closes as soon as its part of the poll is done. Measured on an x86_64 host, the service uses about 150 MiB between browser checks and about 400 MiB while Chrome runs. The supplied container definitions limit the container to 768 MiB of memory and provide 512 MiB of shared memory; raise the limit to about 1 GiB for each additional concurrent Chrome if you increase `BROWSER_MAX_INSTANCES`. Container memory figures such as `podman stats` include the kernel's file cache, which fills up to the limit and is reclaimed when needed.
 
@@ -176,7 +176,7 @@ Torrentinel can be installed directly on a Linux host as a Node.js service, with
 
 | Method | Best for | Browser-backed tracker access | Host requirements |
 | --- | --- | --- | --- |
-| [Direct Linux installation](#direct-installation-on-linux) | Minimal overhead and direct service integration | Included when a compatible browser is installed | Node.js 22.23.5+, npm, Chrome/Chromium, a service manager |
+| [Direct Linux installation](#direct-installation-on-linux) | Minimal overhead and direct service integration | Included when a compatible browser is installed | Node.js 22.24.0+, npm, Chrome/Chromium, a service manager |
 | [Docker Compose](#docker-compose) | The shortest complete installation | Included | Docker Engine and Compose v2 |
 | [Podman Quadlet](#podman-quadlet) | Rootless, systemd-managed containers | Included | Podman with Quadlet, systemd user services, cgroup v2 |
 
@@ -184,7 +184,7 @@ All methods require Git and `curl`, plus outbound HTTPS access to the configured
 
 ### Direct installation on Linux
 
-Install a system-wide Node.js 22.23.5 or newer release, npm, and Git using the method recommended by your Linux distribution. Python 3, `make`, and a C/C++ compiler may also be required when npm cannot use a prebuilt native module. Confirm the runtime before continuing:
+Install a system-wide Node.js 22.24.0 or newer release, npm, and Git using the method recommended by your Linux distribution. Python 3, `make`, and a C/C++ compiler may also be required when npm cannot use a prebuilt native module. Confirm the runtime before continuing:
 
 ```sh
 node --version
@@ -412,7 +412,7 @@ The [operations guide](docs/operations.md) contains health-response details, ser
 
 ## Development and contributing
 
-Torrentinel requires Node.js 22.23.5 or newer.
+Torrentinel requires Node.js 22.24.0 or newer.
 
 ```sh
 npm ci

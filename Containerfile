@@ -1,4 +1,4 @@
-FROM docker.io/library/node:22.23.5-trixie-slim AS build
+FROM docker.io/library/node:22.24.0-trixie-slim AS build
 
 ARG VCS_REF=development
 ENV VITE_APP_REVISION=$VCS_REF
@@ -20,7 +20,7 @@ RUN npm run check:release \
   && npm run build \
   && npm prune --omit=dev --no-audit --no-fund
 
-FROM docker.io/library/node:22.23.5-trixie-slim AS runtime
+FROM docker.io/library/node:22.24.0-trixie-slim AS runtime
 
 ARG TARGETARCH
 ARG VERSION=dev
